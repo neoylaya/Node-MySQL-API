@@ -2,6 +2,326 @@ openapi: 3.0.0
 info:
   title: Node MySQL API
   version: 1.0.0
+  description: |
+    Account management API built with Node.js, Express, Sequelize and MySQL:
+    registration, email verification, JWT authentication with refresh tokens,
+    password reset and role-based access control (Admin / User).
+
+    **Try it:**
+    1. `POST /accounts/register`: the first account ever created becomes an **Admin**.
+    2. `POST /accounts/authenticate`: copy the `jwtToken` from the response.
+    3. Click **Authorize** (top right), paste the token, then call the protected routes.
+
+    On the public demo, new accounts are verified automatically, so no email is needed.
 servers:
-  - url: http://localhost:4000
-paths: {}
+  - url: /
+tags:
+  - name: Auth
+  - name: Accounts
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Account:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        title: { type: string, example: Mr }
+        firstName: { type: string, example: Juan }
+        lastName: { type: string, example: Dela Cruz }
+        email: { type: string, example: juan@example.com }
+        role: { type: string, enum: [Admin, User], example: Admin }
+        created: { type: string, format: date-time }
+        updated: { type: string, format: date-time, nullable: true }
+        isVerified: { type: boolean, example: true }
+    AuthResponse:
+      allOf:
+        - $ref: '#/components/schemas/Account'
+        - type: object
+          properties:
+            jwtToken: { type: string, description: Short-lived access token (15 minutes) }
+    Message:
+      type: object
+      properties:
+        message: { type: string }
+  responses:
+    Unauthorized:
+      description: Missing or invalid token, or not allowed for this role
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Message' }
+    BadRequest:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Message' }
+
+paths:
+  /accounts/register:
+    post:
+      tags: [Auth]
+      summary: Register a new account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, firstName, lastName, email, password, confirmPassword, acceptTerms]
+              properties:
+                title: { type: string, example: Mr }
+                firstName: { type: string, example: Juan }
+                lastName: { type: string, example: Dela Cruz }
+                email: { type: string, example: juan@example.com }
+                password: { type: string, example: secret123 }
+                confirmPassword: { type: string, example: secret123 }
+                acceptTerms: { type: boolean, example: true }
+      responses:
+        '200':
+          description: Registered (a verification email is sent when email is configured)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /accounts/authenticate:
+    post:
+      tags: [Auth]
+      summary: Log in and get a JWT
+      description: Returns the account with a `jwtToken` and sets a `refreshToken` HTTP-only cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: juan@example.com }
+                password: { type: string, example: secret123 }
+      responses:
+        '200':
+          description: Logged in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /accounts/refresh-token:
+    post:
+      tags: [Auth]
+      summary: Get a new JWT using the refreshToken cookie
+      responses:
+        '200':
+          description: New tokens issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /accounts/revoke-token:
+    post:
+      tags: [Auth]
+      summary: Revoke a refresh token (log out)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string, description: Defaults to the refreshToken cookie }
+      responses:
+        '200':
+          description: Token revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /accounts/verify-email:
+    post:
+      tags: [Auth]
+      summary: Verify an email address with the token from the verification email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '200':
+          description: Verified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /accounts/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, example: juan@example.com }
+      responses:
+        '200':
+          description: Reset email sent if the account exists
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /accounts/validate-reset-token:
+    post:
+      tags: [Auth]
+      summary: Check that a password reset token is valid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '200':
+          description: Token is valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /accounts/reset-password:
+    post:
+      tags: [Auth]
+      summary: Set a new password using a reset token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password, confirmPassword]
+              properties:
+                token: { type: string }
+                password: { type: string }
+                confirmPassword: { type: string }
+      responses:
+        '200':
+          description: Password changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /accounts:
+    get:
+      tags: [Accounts]
+      summary: List all accounts (Admin only)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: All accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Account' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Accounts]
+      summary: Create an account (Admin only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, firstName, lastName, email, password, confirmPassword, role]
+              properties:
+                title: { type: string, example: Ms }
+                firstName: { type: string, example: Maria }
+                lastName: { type: string, example: Santos }
+                email: { type: string, example: maria@example.com }
+                password: { type: string, example: secret123 }
+                confirmPassword: { type: string, example: secret123 }
+                role: { type: string, enum: [Admin, User], example: User }
+      responses:
+        '200':
+          description: Created account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /accounts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Accounts]
+      summary: Get one account (your own, or any if Admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Not found }
+    put:
+      tags: [Accounts]
+      summary: Update an account (your own, or any if Admin; only Admins can change roles)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                firstName: { type: string }
+                lastName: { type: string }
+                email: { type: string }
+                password: { type: string }
+                confirmPassword: { type: string }
+                role: { type: string, enum: [Admin, User] }
+      responses:
+        '200':
+          description: Updated account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Accounts]
+      summary: Delete an account (your own, or any if Admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '401': { $ref: '#/components/responses/Unauthorized' }

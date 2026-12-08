@@ -1,0 +1,31 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# The root URL redirects to the interactive Swagger docs at /api-docs.
+services:
+  - type: web
+    name: node-mysql-api
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev
+    startCommand: npx ts-node --transpile-only server.ts
+    healthCheckPath: /api-docs/
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DEMO_AUTO_VERIFY
+        value: "true"
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: node_mysql_api
+      - key: DB_SSL
+        value: "true"

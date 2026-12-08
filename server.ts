@@ -21,6 +21,9 @@ app.use('/accounts', accountsController);
 // swagger docs route
 app.use('/api-docs', swaggerDocs);
 
+// the root URL opens the interactive API docs
+app.get('/', (req, res) => res.redirect('/api-docs'));
+
 // global error handler
 app.use(errorHandler);
 

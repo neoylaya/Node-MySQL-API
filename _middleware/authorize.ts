@@ -1,5 +1,5 @@
-import jwt from 'express-jwt';
-import config from '../config.json';
+import { expressjwt } from 'express-jwt';
+import config from '../config';
 import db from '../_helpers/db';
 
 const { secret } = config;
@@ -10,7 +10,8 @@ export default function authorize(roles: any = []) {
     }
 
     return [
-        jwt({ secret, algorithms: ['HS256'] }),
+        // express-jwt v8: keep the decoded token on req.user like earlier versions
+        expressjwt({ secret, algorithms: ['HS256'], requestProperty: 'user' }),
         async (req: any, res: any, next: any) => {
             const account = await db.Account.findByPk(req.user.id);
 

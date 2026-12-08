@@ -1,4 +1,4 @@
-import config from '../config.json';
+import config from '../config';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
@@ -80,12 +80,16 @@ async function register(params: any, origin: any) {
     const isFirstAccount = (await db.Account.count()) === 0;
     account.role = isFirstAccount ? Role.Admin : Role.User;
     account.verificationToken = randomTokenString();
+    if (config.demoAutoVerify) {
+        account.verified = Date.now();
+        account.verificationToken = null;
+    }
 
     account.passwordHash = await hash(params.password);
 
     await account.save();
 
-    await sendVerificationEmail(account, origin);
+    if (!config.demoAutoVerify) await sendVerificationEmail(account, origin);
 }
 
 async function verifyEmail({ token }: any) {

@@ -1,4 +1,4 @@
-import config from '../config.json';
+import config from '../config';
 import mysql from 'mysql2/promise';
 import { Sequelize } from 'sequelize';
 import accountModel from '../accounts/account.model';
@@ -10,14 +10,20 @@ export default db;
 initialize();
 
 async function initialize() {
-    const { host, port, user, password, database } = config.database;
-    const connection = await mysql.createConnection({ host, port, user, password });
+    const { host, port, user, password, database, ssl } = config.database;
+    const connection = await mysql.createConnection({ host, port, user, password, ssl });
 
     // Create DB if it doesn't exist
     await connection.query(`CREATE DATABASE IF NOT EXISTS \`${database}\`;`);
 
     // Connect to DB
-    const sequelize = new Sequelize(database, user, password, { dialect: 'mysql' });
+    const sequelize = new Sequelize(database, user, password, {
+        host,
+        port,
+        dialect: 'mysql',
+        dialectOptions: ssl ? { ssl } : {},
+        logging: false
+    });
 
     // Init models
     db.Account = accountModel(sequelize);
